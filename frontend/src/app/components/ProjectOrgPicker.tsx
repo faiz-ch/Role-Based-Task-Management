@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
 import type { Area, Station, Division } from "../types";
 
 export interface ProjectOrgValue {
@@ -7,9 +8,90 @@ export interface ProjectOrgValue {
   divisionIds: number[];
 }
 
-const box = "border border-border rounded-lg p-2 grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-44 overflow-y-auto";
 const lbl = "text-xs font-semibold text-muted-foreground uppercase tracking-wider";
 const key = (s: number, d: number) => `${s}:${d}`;
+
+/**
+ * One tick list with a search box and a "Select all" line.
+ * - The search box appears when the list has more than SEARCH_FROM items.
+ * - "Select all" ticks every item; while searching it ticks only the items shown.
+ * - The Select all box shows a dash when some (not all) are ticked.
+ */
+const SEARCH_FROM = 6;
+const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+
+interface PickItem { id: number; search: string; content: React.ReactNode; aria: string }
+
+function PickList({ title, required, noun, items, selected, onChange, empty, testId }: {
+  title: string;
+  required?: boolean;
+  noun: string;
+  items: PickItem[];
+  selected: number[];
+  onChange: (ids: number[]) => void;
+  empty?: string;
+  testId: string;
+}) {
+  const [q, setQ] = useState("");
+  const words = norm(q).split(" ").filter(Boolean);
+  // every typed word must appear (so "anat rlmc" finds "Anatomy RLMC")
+  const shown = words.length ? items.filter((it) => words.every((w) => norm(it.search).includes(w))) : items;
+  const shownIds = shown.map((it) => it.id);
+  const tickedShown = shownIds.filter((id) => selected.includes(id)).length;
+  const all = shown.length > 0 && tickedShown === shown.length;
+  const some = tickedShown > 0 && !all;
+  const allRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (allRef.current) allRef.current.indeterminate = some; }, [some]);
+  const countInList = items.filter((it) => selected.includes(it.id)).length;
+
+  function toggleAll() {
+    if (all) onChange(selected.filter((id) => !shownIds.includes(id)));           // untick the shown ones
+    else onChange([...selected, ...shownIds.filter((id) => !selected.includes(id))]); // tick the shown ones
+  }
+  const toggleOne = (id: number) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  return (
+    <div className="flex flex-col gap-1.5" data-testid={testId}>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <span className={lbl}>
+          {title} {required && <span className="text-red-500">*</span>}
+          {items.length > 0 && <span className="ml-2 normal-case tracking-normal font-normal" data-testid={`${testId}-count`}>{countInList} of {items.length} selected</span>}
+        </span>
+        {items.length > SEARCH_FROM && (
+          <div className="relative w-full sm:w-64">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`}
+              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); setQ(""); } }}
+              className="w-full pl-8 pr-7 py-1.5 text-sm border border-border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" />
+            {q && (
+              <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-muted text-muted-foreground cursor-pointer">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="border border-border rounded-lg max-h-56 overflow-y-auto">
+        {items.length > 1 && shown.length > 0 && (
+          <label className="sticky top-0 z-[1] bg-white flex items-center gap-2 text-sm font-semibold cursor-pointer px-3 py-1.5 border-b border-border">
+            <input ref={allRef} type="checkbox" checked={all} onChange={toggleAll} aria-label={words.length ? `Select all ${shown.length} ${noun} shown` : `Select all ${noun}`} className="w-4 h-4 accent-blue-600" />
+            {words.length ? `Select all ${shown.length} shown` : `Select all (${items.length})`}
+          </label>
+        )}
+        <div className="p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
+          {items.length === 0 && empty && <p className="text-xs text-muted-foreground px-1">{empty}</p>}
+          {items.length > 0 && shown.length === 0 && <p className="text-xs text-muted-foreground px-1">No {noun} match "{q}".</p>}
+          {shown.map((it) => (
+            <label key={it.id} className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5">
+              <input type="checkbox" aria-label={it.aria} checked={selected.includes(it.id)} onChange={() => toggleOne(it.id)} className="w-4 h-4 accent-blue-600 flex-shrink-0" />
+              {it.content}
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Where the project runs, shaped by what the signed-in person manages:
@@ -78,8 +160,8 @@ export function ProjectOrgPicker({
     const still = new Set(stations.filter((s) => ids.includes(s.id)).flatMap((s) => s.departments.filter((d) => okPair(s.id, d.id)).map((d) => d.id)));
     onChange({ ...value, stationIds: ids, departmentIds: value.departmentIds.filter((d) => still.has(d)) });
   }
-  function toggleArea(id: number) {
-    const next = areaIds.includes(id) ? areaIds.filter((x) => x !== id) : [...areaIds, id];
+  // Unticking an area also unticks its stations (and their departments)
+  function setAreas(next: number[]) {
     setAreaIds(next);
     setStations(value.stationIds.filter((sid) => next.includes(stations.find((s) => s.id === sid)?.area.id ?? -1)));
   }
@@ -92,47 +174,29 @@ export function ProjectOrgPicker({
   return (
     <div className="space-y-3" data-testid="project-org">
       {showAreas && (
-        <div className="flex flex-col gap-1.5">
-          <span className={lbl}>Areas</span>
-          <div className={box}>
-            {usableAreas.map((a) => (
-              <label key={a.id} className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5">
-                <input type="checkbox" aria-label={`Area ${a.name}`} checked={areaIds.includes(a.id)} onChange={() => toggleArea(a.id)} className="w-4 h-4 accent-blue-600" />
-                {a.name}
-              </label>
-            ))}
-          </div>
-        </div>
+        <PickList title="Areas" noun="areas" testId="pick-areas" selected={areaIds} onChange={setAreas}
+          items={usableAreas.map((a) => ({ id: a.id, search: a.name, aria: `Area ${a.name}`, content: a.name }))} />
       )}
 
       {showStations ? (
-        <div className="flex flex-col gap-1.5">
-          <span className={lbl}>Stations <span className="text-red-500">*</span></span>
-          <div className={box}>
-            {stationChoices.length === 0 && <p className="text-xs text-muted-foreground px-1">Tick an area first.</p>}
-            {stationChoices.map((st) => (
-              <label key={st.id} className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5">
-                <input type="checkbox" aria-label={`Station ${st.name}`} checked={value.stationIds.includes(st.id)} onChange={() => setStations(toggle(value.stationIds, st.id))} className="w-4 h-4 accent-blue-600" />
-                {st.name}{st.code ? <span className="text-muted-foreground"> ({st.code})</span> : null}
-              </label>
-            ))}
-          </div>
-        </div>
+        <PickList title="Stations" required noun="stations" testId="pick-stations" selected={value.stationIds} onChange={setStations}
+          empty="Tick an area first."
+          items={stationChoices.map((st) => ({
+            id: st.id, search: `${st.name} ${st.code || ""}`, aria: `Station ${st.name}`,
+            content: <span>{st.name}{st.code ? <span className="text-muted-foreground"> ({st.code})</span> : null}</span>,
+          }))} />
       ) : (
         <p className="text-sm text-foreground"><span className={lbl}>Station: </span>{usableStations[0].name}</p>
       )}
 
       <div className="flex flex-col gap-1.5">
-        <span className={lbl}>Departments <span className="text-red-500">*</span></span>
-        <div className={box}>
-          {deptChoices.length === 0 && <p className="text-xs text-muted-foreground px-1">{value.stationIds.length ? "No departments at the chosen stations." : "Choose a station first."}</p>}
-          {deptChoices.map((d) => (
-            <label key={d.id} className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5">
-              <input type="checkbox" aria-label={`Department ${d.name}`} checked={value.departmentIds.includes(d.id)} onChange={() => onChange({ ...value, departmentIds: toggle(value.departmentIds, d.id) })} className="w-4 h-4 accent-blue-600" />
-              <span>{d.name}{showStations && <span className="text-xs text-muted-foreground"> · {d.at.join(", ")}</span>}</span>
-            </label>
-          ))}
-        </div>
+        <PickList title="Departments" required noun="departments" testId="pick-departments" selected={value.departmentIds}
+          onChange={(ids) => onChange({ ...value, departmentIds: ids })}
+          empty={value.stationIds.length ? "No departments at the chosen stations." : "Choose a station first."}
+          items={deptChoices.map((d) => ({
+            id: d.id, search: `${d.name} ${d.at.join(" ")}`, aria: `Department ${d.name}`,
+            content: <span>{d.name}{showStations && <span className="text-xs text-muted-foreground"> · {d.at.join(", ")}</span>}</span>,
+          }))} />
         {outside.length > 0 && (
           <p className="text-xs text-amber-700" data-testid="org-outside">
             Outside what you manage: {outside.join(", ")}. Untick that station or department.
