@@ -1,7 +1,7 @@
 export type Status = "To Do" | "Review" | "Done" | "Reschedule";
 export type Priority = "Low" | "Medium" | "High";
 export type ProjectStatus = "Planning" | "Active" | "Pending Approval" | "Done" | "Archived";
-export type Page = "login" | "register" | "dashboard" | "tasks" | "taskDetail" | "users" | "roles" | "departments" | "organization" | "projects" | "projectDetail" | "approvals";
+export type Page = "login" | "register" | "dashboard" | "tasks" | "taskDetail" | "users" | "roles" | "departments" | "organization" | "projects" | "projectDetail" | "approvals" | "meetings";
 
 export interface Department {
   id: number;

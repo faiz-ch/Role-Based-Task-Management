@@ -6,7 +6,7 @@ import type { UserType, Department, Role } from "../types";
  * A role with none of these gets nothing from a department scope, so the
  * user form hides that section for it.
  */
-export const SCOPE_PERMISSIONS = ["project:view", "project:manage", "user:view", "user:manage"];
+export const SCOPE_PERMISSIONS = ["project:view", "project:manage", "user:view", "user:manage", "meeting:manage"];
 
 /** Show "Departments this user manages" only for roles that use it. */
 export function roleNeedsDepartments(role: Pick<Role, "permissions"> | null | undefined): boolean {

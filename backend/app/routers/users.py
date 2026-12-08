@@ -288,7 +288,7 @@ async def _replace_extra_roles(db: AsyncSession, user_id: int, roles: list[Role]
 # ---------------------------------------------------------------------------
 # Permissions whose reach is limited by "Departments this user manages".
 # A role with none of these gets no benefit from a department scope.
-SCOPE_PERMISSIONS = {"project:view", "project:manage", "user:view", "user:manage"}
+SCOPE_PERMISSIONS = {"project:view", "project:manage", "user:view", "user:manage", "meeting:manage"}
 
 
 def role_uses_department_scope(role: Role | None) -> bool:

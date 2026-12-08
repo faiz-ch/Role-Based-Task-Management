@@ -1,3 +1,6 @@
+import { MeetingsPage } from "./pages/MeetingsPage";
+import { MeetingDetailPage } from "./pages/MeetingDetailPage";
+import { MeetingSeriesPage } from "./pages/MeetingSeriesPage";
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -121,6 +124,9 @@ function AppContent() {
                   <Route path="/subtasks/:subtaskId" element={<SubtaskDetailPage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/approvals" element={<ApprovalsInboxPage />} />
+                  <Route path="/meetings" element={<MeetingsPage />} />
+                  <Route path="/meetings/series/:seriesId" element={<MeetingSeriesPage />} />
+                  <Route path="/meetings/:meetingId" element={<MeetingDetailPage />} />
                   <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
                   <Route
                     path="/users"

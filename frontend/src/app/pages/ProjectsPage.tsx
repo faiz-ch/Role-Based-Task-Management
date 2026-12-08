@@ -1,5 +1,7 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useLocation } from "react-router";
+import { linkProject } from "../api/meetings";
+import { notifySuccess } from "../utils/notify";
 import { Plus, Search, ChevronDown, ChevronRight, Trash2, Check, ChevronLeft, ArrowRight } from "lucide-react";
 import { Project, UserType, ProjectStatus, Priority, Department, Area, Station, Division } from "../types";
 import { getAreas, getStations, getDivisions } from "../api/organization";
@@ -203,7 +205,27 @@ export function ProjectsPage() {
     return true;
   });
 
+  // "Create project from this meeting": the meeting page sends its details here
+  const location = useLocation();
+  const [fromMeetingId, setFromMeetingId] = useState<number | null>(null);
+  useEffect(() => {
+    const fm = (location.state as any)?.fromMeeting;
+    if (!fm || !canCreate || stations.length === 0) return;
+    const org = { stationIds: fm.stationIds || [], departmentIds: fm.departmentIds || [], divisionIds: [] as number[] };
+    setForm({
+      name: fm.name || "", description: fm.description || "", priority: "Medium", startDate: "", dueDate: "",
+      departmentIds: org.departmentIds, stationIds: org.stationIds, divisionIds: [], color: "blue", leadId: "",
+      teamUserIds: users.filter((u) => (fm.teamUserIds || []).includes(u.id) && worksOnProjectOrg(u, org)).map((u) => u.id),
+      approvalTypeIds: [],
+    });
+    setFromMeetingId(fm.id);
+    setWizardStep(1);
+    setShowNew(true);
+    navigate(".", { replace: true, state: null }); // don't reopen on refresh
+  }, [location.state, canCreate, stations.length, users.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function openNew() {
+    setFromMeetingId(null);
     setForm({
       name: "",
       description: "",
@@ -278,6 +300,12 @@ export function ProjectsPage() {
       setProjects((prev) => [...prev, newProject]);
       setShowNew(false);
       setWizardStep(1);
+      if (fromMeetingId) {
+        try { await linkProject(fromMeetingId, newProject.id); } catch { /* the project exists either way */ }
+        notifySuccess("Project created and linked to the meeting.");
+        setFromMeetingId(null);
+        navigate(`/projects/${newProject.id}`);
+      }
     } catch (err: any) {
       setError(err?.message || "Failed to create project.");
     }

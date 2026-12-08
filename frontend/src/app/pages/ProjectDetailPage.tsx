@@ -14,6 +14,7 @@ import { PriBadge } from "../components/PriBadge";
 import { OverviewTab } from "./project-detail/OverviewTab";
 import { TasksTab } from "./project-detail/TasksTab";
 import { MeetingsTab } from "./project-detail/MeetingsTab";
+import { notifySuccess } from "../utils/notify";
 import { TeamTab } from "./project-detail/TeamTab";
 import { TimelineTab } from "./project-detail/TimelineTab";
 import { FilesTab } from "./project-detail/FilesTab";
@@ -293,13 +294,11 @@ export function ProjectDetailPage() {
   async function handleCreateMeeting(meetingData: any) {
     if (!project) return;
     try {
-      setError(null);
       await createMeeting(project.id, meetingData);
-      // Switch to Meetings tab and trigger refresh
       setActiveTab("meetings");
+      notifySuccess("Meeting scheduled. Invitations are on their way.");
     } catch (err: any) {
-      setError(err?.message || "Failed to create meeting");
-      throw err;
+      throw err; // shown inside the form (e.g. a Zoom time clash)
     }
   }
 

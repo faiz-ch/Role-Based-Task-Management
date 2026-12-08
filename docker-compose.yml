@@ -47,6 +47,14 @@ services:
       ZOOM_CLIENT_SECRET: ${ZOOM_CLIENT_SECRET:-}
       ZOOM_WEBHOOK_SECRET_TOKEN: ${ZOOM_WEBHOOK_SECRET_TOKEN:-}
       ZOOM_FALLBACK_HOST_EMAIL: ${ZOOM_FALLBACK_HOST_EMAIL:-}
+      # Meetings (Dec 2026): the company Zoom account that hosts every meeting, and the agreed rules
+      ZOOM_HOST_EMAILS: ${ZOOM_HOST_EMAILS:-}
+      ZOOM_HOST_KEY: ${ZOOM_HOST_KEY:-}
+      ZOOM_MEETING_GAP_MINUTES: ${ZOOM_MEETING_GAP_MINUTES:-10}
+      ZOOM_JOIN_MINUTES_BEFORE: ${ZOOM_JOIN_MINUTES_BEFORE:-5}
+      ZOOM_RECORDING_KEEP_DAYS: ${ZOOM_RECORDING_KEEP_DAYS:-30}
+      ZOOM_REQUIRE_SIGNED_IN: ${ZOOM_REQUIRE_SIGNED_IN:-true}
+      MEETING_REMINDERS: ${MEETING_REMINDERS:-true}
     # Uploaded files (attachments, profile photos, approval files) live here so
     # they survive rebuilds. Without this volume every rebuild deleted them.
     volumes:

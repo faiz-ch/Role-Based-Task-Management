@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { PermDef } from "../types";
 
 /**
- * One tick box per MODULE (Organization, Project, Role, Task, User).
+ * One tick box per MODULE (Organization, Project, Role, Task, User, Meetings).
  * Ticking a module grants every permission in it (e.g. Project = view + manage).
  * The backend still stores the individual permissions, so nothing changes there.
  */
@@ -12,6 +12,7 @@ const MODULE_INFO: Record<string, { label: string; description: string }> = {
   project: { label: "Projects", description: "View and manage projects, teams, meetings and files" },
   role: { label: "Roles & Approvals", description: "Create and edit roles, and set up approval types and who approves them" },
   task: { label: "Tasks", description: "Create and manage tasks" },
+  meeting: { label: "Manage meetings", description: "Create department and repeating meetings for the departments this person manages" },
   user: { label: "Users", description: "View, create and edit user accounts" },
 };
 

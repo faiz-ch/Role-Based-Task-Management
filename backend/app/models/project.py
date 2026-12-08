@@ -116,4 +116,4 @@ class Project(Base):
     attachments = relationship("Attachment", back_populates="project")
 
     # One-to-many relationship with zoom meetings
-    zoom_meetings = relationship("ZoomMeeting", back_populates="project", cascade="all, delete-orphan")
+    zoom_meetings = relationship("ZoomMeeting", back_populates="project", foreign_keys="ZoomMeeting.project_id", cascade="all, delete-orphan")

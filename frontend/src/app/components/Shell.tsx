@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
-import {
+import { CalendarDays,
   LayoutDashboard,
   CheckSquare,
   Users,
@@ -33,6 +33,7 @@ const NAV: {
   { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard, perm: null },
   { id: "projects", label: "Projects", Icon: FolderKanban, perm: null },
   { id: "tasks", label: "Tasks", Icon: CheckSquare, perm: null },
+  { id: "meetings", label: "Meetings", Icon: CalendarDays, perm: null },
   { id: "approvals", label: "Approvals", Icon: Stamp, perm: null, approverOnly: true },
   { id: "users", label: "Users", Icon: Users, perm: "user:manage" },
   { id: "roles", label: "Roles & Approvals", Icon: Shield, perm: "role:manage" },
@@ -90,6 +91,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     if (path.startsWith("/users")) return "users";
     if (path.startsWith("/roles")) return "roles";
     if (path.startsWith("/approvals")) return "approvals";
+    if (path.startsWith("/meetings")) return "meetings";
     if (path.startsWith("/organization") || path.startsWith("/departments")) return "organization";
     return "tasks"; // default
   })();

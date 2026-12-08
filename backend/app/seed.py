@@ -26,6 +26,8 @@ PERMISSIONS = [
     # Task permissions
     "task:create",
     "task:manage",
+    # Meetings: create department / repeating meetings (for the departments the person manages)
+    "meeting:manage",
 ]
 
 

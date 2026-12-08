@@ -3,6 +3,7 @@ Entry point for the FastAPI app.
 Run with: uvicorn app.main:app --reload --port 8000
 Then check: http://localhost:8000/docs for the auto-generated API playground.
 """
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends
@@ -15,7 +16,7 @@ from app.config import settings
 from app.schema_upgrades import run_upgrades
 from app.database import engine, Base, get_db
 from app.seed import seed_permissions
-from app.routers import auth, users, roles, tasks, dashboard, departments, categories, projects, subtasks, milestones, attachments, zoom_meetings, zoom_webhook, organization, approvals, budget
+from app.routers import auth, users, roles, tasks, dashboard, departments, categories, projects, subtasks, milestones, attachments, meetings, zoom_webhook, organization, approvals, budget
 
 
 @asynccontextmanager
@@ -29,8 +30,13 @@ async def lifespan(app: FastAPI):
         await run_upgrades(conn)
     await seed_permissions()
     await approvals.ensure_builtin_types()
+    # Meeting reminders, after-meeting checks and repeating dates (every minute, database only)
+    import asyncio
+    from app.services import meeting_jobs
+    job = asyncio.create_task(meeting_jobs.loop()) if os.getenv("MEETING_JOBS", "on") != "off" else None
     yield
-    # (nothing needed on shutdown for now)
+    if job:
+        job.cancel()
 
 
 app = FastAPI(title="Task Manager API", version="0.2.0", lifespan=lifespan)
@@ -64,7 +70,7 @@ app.include_router(organization.router)
 app.include_router(approvals.router)
 app.include_router(budget.router)
 app.include_router(categories.router)
-app.include_router(zoom_meetings.router)
+app.include_router(meetings.router)
 app.include_router(zoom_webhook.router)
 
 

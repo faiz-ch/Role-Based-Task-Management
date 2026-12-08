@@ -29,7 +29,18 @@ class Settings(BaseSettings):
     ZOOM_CLIENT_ID: str = ""
     ZOOM_CLIENT_SECRET: str = ""
     ZOOM_WEBHOOK_SECRET_TOKEN: str = ""
-    ZOOM_FALLBACK_HOST_EMAIL: str = ""
+    ZOOM_FALLBACK_HOST_EMAIL: str = ""  # old name; still read if ZOOM_HOST_EMAILS is empty
+    # Company Zoom account(s) that host every meeting the app creates, comma separated.
+    # One licensed account can run one meeting at a time; add more emails when you buy more licences.
+    ZOOM_HOST_EMAILS: str = ""
+    ZOOM_HOST_KEY: str = ""                 # shown only to a meeting's organiser
+    ZOOM_MEETING_GAP_MINUTES: int = 10      # kept free after each Zoom meeting
+    ZOOM_JOIN_MINUTES_BEFORE: int = 5       # invitees may enter this many minutes early (0, 5, 10 or 15)
+    ZOOM_RECORDING_KEEP_DAYS: int = 30      # match "Delete cloud recordings after" in Zoom
+    ZOOM_REQUIRE_SIGNED_IN: bool = True     # only people signed in to Zoom (account's authentication option) may join
+    ZOOM_API_BASE: str = "https://api.zoom.us/v2"
+    ZOOM_OAUTH_URL: str = "https://zoom.us/oauth/token"
+    MEETING_REMINDERS: bool = True          # emails 24 h and 15 min before
 
     class Config:
         env_file = ".env"

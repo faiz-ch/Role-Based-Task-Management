@@ -15,6 +15,7 @@ from app.config import settings
 from app.database import AsyncSessionLocal
 from app.models.zoom_meeting import ZoomMeeting, ZoomMeetingRecording, ZoomMeetingStatus
 from app.services.zoom import verify_webhook_signature
+from app.services.meetings_core import load_meeting, save_recording_files, sync_participants
 
 router = APIRouter(prefix="/zoom", tags=["zoom"])
 
@@ -75,8 +76,8 @@ async def zoom_webhook(request: Request, background_tasks: BackgroundTasks):
         background_tasks.add_task(_handle_meeting_started, event_data)
     elif event_type == "meeting.ended":
         background_tasks.add_task(_handle_meeting_ended, event_data)
-    elif event_type == "recording.completed":
-        background_tasks.add_task(_handle_recording_completed, event_data)
+    elif event_type in ("recording.completed", "recording.transcript_completed"):
+        background_tasks.add_task(_handle_recording, event_data, payload.get("download_token"))
 
     return {"status": "ok"}
 
@@ -90,114 +91,60 @@ def _meeting_id(event_data: dict) -> int | None:
         return None
 
 
+async def _find(db, event_data: dict) -> ZoomMeeting | None:
+    zid = _meeting_id(event_data)
+    if not zid:
+        return None
+    r = await db.execute(select(ZoomMeeting.id).where(ZoomMeeting.zoom_meeting_id == zid).order_by(ZoomMeeting.id.desc()).limit(1))
+    mid = r.scalar_one_or_none()
+    return await load_meeting(db, mid) if mid else None
+
+
 async def _handle_meeting_started(payload: dict) -> None:
-    """Handle meeting.started event."""
     async with AsyncSessionLocal() as db:
-        zoom_meeting_id = _meeting_id(payload)
-        if not zoom_meeting_id:
+        meeting = await _find(db, payload)
+        if not meeting or meeting.status == ZoomMeetingStatus.CANCELLED.value:
             return
-
-        result = await db.execute(
-            select(ZoomMeeting).where(ZoomMeeting.zoom_meeting_id == zoom_meeting_id)
-        )
-        meeting = result.scalar_one_or_none()
-        if not meeting:
-            return
-
         meeting.status = ZoomMeetingStatus.STARTED.value
-        meeting.actual_start = datetime.now(timezone.utc)
+        meeting.actual_start = meeting.actual_start or datetime.now(timezone.utc)
         await db.commit()
 
 
 async def _handle_meeting_ended(payload: dict) -> None:
-    """Handle meeting.ended event."""
     async with AsyncSessionLocal() as db:
-        zoom_meeting_id = _meeting_id(payload)
-        meeting_uuid = payload.get("object", {}).get("uuid")
-        if not zoom_meeting_id or not meeting_uuid:
-            return
-
-        result = await db.execute(
-            select(ZoomMeeting).where(ZoomMeeting.zoom_meeting_id == zoom_meeting_id)
-        )
-        meeting = result.scalar_one_or_none()
+        meeting = await _find(db, payload)
         if not meeting:
             return
-
         meeting.status = ZoomMeetingStatus.ENDED.value
         meeting.actual_end = datetime.now(timezone.utc)
-        meeting.zoom_meeting_uuid = meeting_uuid
-
+        uuid = (payload.get("object") or {}).get("uuid")
+        if uuid:
+            meeting.zoom_meeting_uuid = uuid
         if meeting.actual_start:
-            delta = meeting.actual_end - meeting.actual_start
-            meeting.actual_duration_minutes = int(delta.total_seconds() / 60)
-
+            meeting.actual_duration_minutes = int((meeting.actual_end - meeting.actual_start).total_seconds() // 60)
+        # the post-meeting check now only needs to pick up the transcript, if it hasn't arrived by then
+        meeting.check_after = meeting.actual_end + timedelta(hours=1) if meeting.recording_enabled else None
         await db.commit()
+        mid = meeting.id
+    await _sync_with_retries(mid)
 
-        # Schedule participant sync with retries
-        await _schedule_sync_with_retries(meeting.id)
 
-
-async def _schedule_sync_with_retries(meeting_id: int) -> None:
-    """Schedule participant sync with retries (Zoom data can lag)."""
-    delays = [0, 120, 300]  # Immediate, 2 min, 5 min
-
-    for delay in delays:
-        if delay > 0:
+async def _sync_with_retries(meeting_id: int) -> None:
+    """Zoom's attendee list can lag a few minutes after the end."""
+    for delay in (0, 120, 300):
+        if delay:
             await asyncio.sleep(delay)
+        async with AsyncSessionLocal() as db:
+            m = await load_meeting(db, meeting_id)
+            if m and await sync_participants(db, m):
+                await db.commit()
 
-        from app.routers.zoom_meetings import _sync_participants_task
-        await _sync_participants_task(meeting_id)
 
-
-async def _handle_recording_completed(payload: dict) -> None:
-    """Handle recording.completed event."""
+async def _handle_recording(payload: dict, download_token: str | None) -> None:
+    """recording.completed (video + files) and recording.transcript_completed (the transcript)."""
     async with AsyncSessionLocal() as db:
-        zoom_meeting_id = _meeting_id(payload)
-        if not zoom_meeting_id:
-            return
-
-        result = await db.execute(
-            select(ZoomMeeting)
-            .options(selectinload(ZoomMeeting.recordings))
-            .where(ZoomMeeting.zoom_meeting_id == zoom_meeting_id)
-        )
-        meeting = result.scalar_one_or_none()
+        meeting = await _find(db, payload)
         if not meeting:
             return
-
-        # Get existing file IDs
-        existing_file_ids = {r.zoom_file_id for r in meeting.recordings}
-
-        # Process recording files
-        recording_files = payload.get("object", {}).get("recording_files", [])
-        for file_data in recording_files:
-            zoom_file_id = file_data.get("file_id")
-            if not zoom_file_id:
-                continue
-
-            # Skip if already stored
-            if zoom_file_id in existing_file_ids:
-                continue
-
-            recording_start = None
-            recording_end = None
-            if file_data.get("recording_start"):
-                recording_start = datetime.fromisoformat(file_data["recording_start"].replace("Z", "+00:00"))
-            if file_data.get("recording_end"):
-                recording_end = datetime.fromisoformat(file_data["recording_end"].replace("Z", "+00:00"))
-
-            recording = ZoomMeetingRecording(
-                meeting_id=meeting.id,
-                zoom_file_id=zoom_file_id,
-                file_type=file_data.get("file_type"),
-                recording_type=file_data.get("recording_type"),
-                file_size_bytes=file_data.get("file_size"),
-                download_url=file_data.get("download_url"),
-                play_url=file_data.get("play_url"),
-                recording_start=recording_start,
-                recording_end=recording_end,
-            )
-            db.add(recording)
-
+        await save_recording_files(db, meeting, payload.get("object") or {}, download_token)
         await db.commit()

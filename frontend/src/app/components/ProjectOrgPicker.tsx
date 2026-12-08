@@ -102,7 +102,7 @@ function PickList({ title, required, noun, items, selected, onChange, empty, tes
  * `allowedPairs` ("stationId:departmentId", null = everything) limits the choices.
  */
 export function ProjectOrgPicker({
-  areas, stations, divisions, value, onChange, allowedPairs,
+  areas, stations, divisions, value, onChange, allowedPairs, hideDivisions = false,
 }: {
   areas: Area[];
   stations: Station[];
@@ -110,6 +110,8 @@ export function ProjectOrgPicker({
   value: ProjectOrgValue;
   onChange: (v: ProjectOrgValue) => void;
   allowedPairs: string[] | null;
+  /** department meetings don't use divisions */
+  hideDivisions?: boolean;
 }) {
   const allowed = useMemo(() => (allowedPairs ? new Set(allowedPairs) : null), [allowedPairs]);
   const okPair = (s: number, d: number) => !allowed || allowed.has(key(s, d));
@@ -204,7 +206,7 @@ export function ProjectOrgPicker({
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      {!hideDivisions && (<div className="flex flex-col gap-1.5">
         <span className={lbl}>Divisions</span>
         {divisions.length === 0 ? (
           <p className="text-xs text-muted-foreground">No divisions yet.</p>
@@ -218,7 +220,7 @@ export function ProjectOrgPicker({
             ))}
           </div>
         )}
-      </div>
+      </div>)}
     </div>
   );
 }
